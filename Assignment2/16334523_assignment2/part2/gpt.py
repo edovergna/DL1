@@ -230,10 +230,8 @@ class TransformerDecoderBlock(nn.Module):
 
     def forward(self, x):
         # Forward pass through the Decoder Layer
-        x = self.layer_norm_1(x)
-        x = x + self.self_attention(x)
-        x = self.layer_norm_2(x)
-        out = x + self.mlpf(x)
+        x = x + self.self_attention(self.layer_norm_1(x))
+        out = x + self.mlpf(self.layer_norm_2(x))
 
         return out
 
