@@ -504,7 +504,7 @@ class GPT(nn.Module):
 
             if not do_sample:
                 # take the most likely token
-                idx_next = torch.argmax(logits, dim=-1)
+                idx_next = torch.argmax(logits, dim=-1, keepdim=True)
             
             else:
 
@@ -515,20 +515,17 @@ class GPT(nn.Module):
 
                 # optionally apply top-p sampling
                 if top_p is not None:
-                    sorted_logits, sorted_indices = torch.sort(
-                        logits, descending=True, dim=-1
-                    )
+                    sorted_logits, sorted_indices = torch.sort(logits, descending=True, dim=-1)  # (B,V)
                     sorted_probs = F.softmax(sorted_logits, dim=-1)
-                    cumulative_probs = torch.cumsum(sorted_probs, dim=-1)
-                    # Remove tokens with cumulative probability bellow the threshold
-                    sorted_indices_to_remove = sorted_indices[
-                        cumulative_probs <= top_p
-                    ].unsqueeze(0)
-                    # Index mask
-                    index_mask = torch.zeros_like(logits, dtype=torch.bool)
-                    index_mask.scatter_(1, sorted_indices_to_remove, True)
-                    # Set scaled logits of removed tokens to -inf
-                    logits[index_mask] = float("-inf")
+                    cumprobs = torch.cumsum(sorted_probs, dim=-1)
+    
+                    # remove tokens with cumulative prob above p (keep at least 1 token)
+                    to_remove = cumprobs > top_p
+                    to_remove[:, 0] = False
+    
+                    remove_mask = torch.zeros_like(logits, dtype=torch.bool)
+                    remove_mask.scatter_(dim=-1, index=sorted_indices, src=to_remove)
+                    logits = logits.masked_fill(remove_mask, float("-inf"))
 
                 # apply softmax to convert logits to (normalized) probabilities
                 probs = F.softmax(logits, dim=-1)
